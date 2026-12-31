@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
 
         LinearLayout top = card();
         TextView heading = new TextView(this);
-        heading.setText("DSH 手机桥 · 安卓 8 · v1.0.6");
+        heading.setText("DSH 手机桥 · 安卓 8 · v1.0.7");
         heading.setTextColor(Color.parseColor("#1D1D1F"));
         heading.setTextSize(22);
         heading.setTypeface(null, Typeface.BOLD);

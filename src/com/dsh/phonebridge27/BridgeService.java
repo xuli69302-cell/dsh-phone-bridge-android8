@@ -414,9 +414,10 @@ public class BridgeService extends Service {
             imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2);
             virtualDisplay = projection.createVirtualDisplay("dsh-phone-bridge-27",
                     screenWidth, screenHeight, screenDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
+                            | DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     imageReader.getSurface(), null, null);
-            log("截图授权成功 " + screenWidth + "x" + screenHeight + " @720p 输出");
+            log("截图授权成功 " + screenWidth + "x" + screenHeight + " flag=PUBLIC|AUTO_MIRROR");
         } catch (Exception e) {
             log("截图初始化失败: " + e.getMessage());
             stopCapture();
@@ -452,7 +453,10 @@ public class BridgeService extends Service {
             }
         }, main);
         try {
-            if (!latch.await(3, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!latch.await(6, java.util.concurrent.TimeUnit.SECONDS)) {
+                log("截图无帧: display=" + (virtualDisplay == null ? "null"
+                        : "state=" + (virtualDisplay.getDisplay() == null ? "null"
+                        : virtualDisplay.getDisplay().getState())));
                 throw new CmdException("SCREEN_TIMEOUT", "截图超时，屏幕可能处于关闭状态");
             }
             Image image = holder[0];
