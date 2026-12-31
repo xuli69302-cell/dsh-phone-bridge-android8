@@ -68,7 +68,7 @@ def main():
              "-storepass", STOREPASS, "-keypass", STOREPASS,
              "-dname", "CN=DSH Phone Bridge, OU=Xi, O=Home, L=Home, ST=Home, C=CN"])
 
-    out = os.path.join(ROOT, "dsh-phone-bridge-android8-v1.0.0.apk")
+    out = os.path.join(ROOT, "dsh-phone-bridge-android8-v1.0.6.apk")
     run([os.path.join(JDK, "bin", "java.exe"), "-cp", os.path.join(BT, "lib", "apksigner.jar"), "com.android.apksigner.ApkSignerTool", "sign", "--ks", ks, "--ks-key-alias", "dshbridge",
          "--ks-pass", "pass:" + STOREPASS, "--key-pass", "pass:" + STOREPASS,
          "--out", out, aligned])

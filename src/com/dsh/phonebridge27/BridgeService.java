@@ -139,9 +139,6 @@ public class BridgeService extends Service {
         this.code = pairingCode == null ? "" : pairingCode.trim();
         this.shouldRun = true;
         this.lastError = "";
-        if (this.code.length() == 0) {
-            Store.saveToken(this, "");
-        }
         closeSocket();
         if (worker != null && worker.isAlive()) return;
         worker = new Thread(new Runnable() {
@@ -190,7 +187,14 @@ public class BridgeService extends Service {
                 break;
             }
             first = false;
-            try { Thread.sleep(4000); } catch (InterruptedException ie) { break; }
+            // 配对码失效/锁定时别傻乎乎撞锁：有 token 就立刻改走凭证重连，没有就退久一点
+            String err = lastError.toLowerCase();
+            boolean badCode = err.contains("code") || err.contains("locked");
+            if (badCode && Store.token(this).length() > 0) code = "";
+            // 没有凭证又撞了配对码错误：停止自动重试，别在用户输入新码时把次数刷光
+            if (badCode && Store.token(this).length() == 0) break;
+            long wait = 4000;
+            try { Thread.sleep(wait); } catch (InterruptedException ie) { break; }
         }
     }
 
@@ -209,18 +213,20 @@ public class BridgeService extends Service {
     private void sendEncrypted(JSONObject obj, int type) throws Exception {
         byte[] key = sessionKey;
         if (key == null) throw new java.io.IOException("no session");
+        byte[] plain = Protocol.utf8(obj.toString());
         long seq;
         byte[] header;
         synchronized (sendLock) {
             seq = ++outSeq;
+            // Protocol.frame 返回的是「头 + 载荷」，这里只取 19 字节头；
+            // 帧头长度字段写「密文 + 16 字节 GCM tag」，且必须在 seal 前定好（它是 AAD 的一部分）
             header = Protocol.frame(new byte[0], type, Protocol.FLAG_ENCRYPTED, seq);
+            java.nio.ByteBuffer.wrap(header).putInt(15, plain.length + 16);
         }
-        byte[] body = Protocol.seal(Protocol.utf8(obj.toString()), key, header, seq);
-        byte[] len = java.nio.ByteBuffer.allocate(4).putInt(body.length).array();
-        byte[] full = new byte[header.length + body.length];
-        System.arraycopy(header, 0, full, 0, header.length);
-        System.arraycopy(len, 15, full, 15, 4); // length in header
-        System.arraycopy(body, 0, full, header.length, body.length);
+        byte[] body = Protocol.seal(plain, key, header, seq);
+        byte[] full = new byte[Protocol.HEADER_LEN + body.length];
+        System.arraycopy(header, 0, full, 0, Protocol.HEADER_LEN);
+        System.arraycopy(body, 0, full, Protocol.HEADER_LEN, body.length);
         sendRaw(full);
     }
 
@@ -251,6 +257,7 @@ public class BridgeService extends Service {
         log("HELLO 已发 (" + (useToken ? "token" : "key") + ")");
 
         Protocol.Frame challenge = Protocol.readFrame(in);
+        log("收到帧: type=" + challenge.type + " flags=" + challenge.flags + " len=" + challenge.payload.length);
         JSONObject ch = new JSONObject(Protocol.utf8(challenge.payload));
         if ("RESULT".equals(ch.optString("type")) || ch.has("error")) {
             throw new Exception(ch.optString("error", ch.toString()));
@@ -282,7 +289,18 @@ public class BridgeService extends Service {
         sendPlain(auth);
 
         Protocol.Frame ok = Protocol.readFrame(in);
-        JSONObject okObj = new JSONObject(Protocol.utf8(ok.payload));
+        log("收到帧: type=" + ok.type + " flags=" + ok.flags + " len=" + ok.payload.length);
+        // 服务端进入 ready 状态后，OK 帧同样是加密帧（flags=1），必须用刚派生的会话密钥解开。
+        byte[] okPlain = (ok.flags & Protocol.FLAG_ENCRYPTED) != 0
+                ? Protocol.open(ok.payload, ok.header, sess.key, ok.seq)
+                : ok.payload;
+        String okText = Protocol.utf8(okPlain);
+        JSONObject okObj;
+        try {
+            okObj = new JSONObject(okText);
+        } catch (Exception je) {
+            throw new Exception("OK 解析失败: " + je.getMessage() + " | raw=" + okText.substring(0, Math.min(60, okText.length())));
+        }
         if (!okObj.optBoolean("ok") || !"OK".equals(okObj.optString("type"))) {
             String msg = okObj.optString("error", okObj.toString());
             log("握手失败: " + msg);
@@ -293,10 +311,16 @@ public class BridgeService extends Service {
         }
         if (okObj.has("token") && !okObj.isNull("token")) {
             Store.saveToken(this, okObj.getString("token"));
+            log("token 已保存，后续重连免配对码");
+            // 配对成功后清掉一次性配对码：后续重连走 token，不再撞过期/锁定
+            code = "";
+            Intent i = new Intent("com.dsh.phonebridge27.CODE_CONSUMED").setPackage(getPackageName());
+            sendBroadcast(i);
         }
         sessionKey = sess.key;
         connected = true;
-        inSeq = 0;
+        // OK 是服务端加密帧 seq=1，后续首条命令从 seq=2 开始；inSeq 必须跟到 OK 的序号。
+        inSeq = ok.seq;
         notifyStatus("已连接 " + host + ":" + port);
         log("握手成功，通道已加密");
 

@@ -3,6 +3,8 @@ package com.dsh.phonebridge27;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -30,10 +32,16 @@ public class MainActivity extends Activity {
     private TextView statusView;
     private TextView logView;
     private Runnable poller;
+    private final BroadcastReceiver codeConsumer = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            codeEdit.setText("");
+        }
+    };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildUi();
+        registerReceiver(codeConsumer, new IntentFilter("com.dsh.phonebridge27.CODE_CONSUMED"));
         askPermissions();
         poller = new Runnable() {
             @Override public void run() {
@@ -42,6 +50,9 @@ public class MainActivity extends Activity {
                     String s = svc.statusText();
                     statusView.setText(s);
                     statusView.setTextColor(s.startsWith("已连接") ? Color.parseColor("#34C759") : Color.parseColor("#FF3B30"));
+                    if (s.startsWith("已连接") && codeEdit.getText().length() > 0) {
+                        codeEdit.setText("");
+                    }
                     String text = svc.logsText();
                     if (!text.equals(logView.getText().toString())) {
                         logView.setText(text);
@@ -55,6 +66,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (poller != null) main.removeCallbacks(poller);
+        try { unregisterReceiver(codeConsumer); } catch (Exception ignored) {}
         super.onDestroy();
     }
 
@@ -147,7 +159,7 @@ public class MainActivity extends Activity {
 
         LinearLayout top = card();
         TextView heading = new TextView(this);
-        heading.setText("DSH 手机桥 · 安卓 8");
+        heading.setText("DSH 手机桥 · 安卓 8 · v1.0.6");
         heading.setTextColor(Color.parseColor("#1D1D1F"));
         heading.setTextSize(22);
         heading.setTypeface(null, Typeface.BOLD);
