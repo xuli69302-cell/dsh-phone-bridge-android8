@@ -95,15 +95,13 @@ final class FileOps {
             byte[] slice = Arrays.copyOfRange(all, start, end);
             JSONObject o = new JSONObject();
             o.put("path", f.getAbsolutePath());
+            o.put("offset", start);
+            o.put("bytes", slice.length);
             o.put("size", f.length());
-            if (base64) {
-                o.put("base64", Base64.encodeToString(slice, Base64.NO_WRAP));
-            } else {
-                String s = new String(slice, StandardCharsets.UTF_8);
-                int cap = Math.max(1, Math.min(200000, maxChars));
-                o.put("truncated", s.length() > cap);
-                o.put("text", s.substring(0, Math.min(s.length(), cap)));
-            }
+            o.put("eof", end >= all.length);
+            o.put("nextOffset", end >= all.length ? -1 : end);
+            // 官方插件按 dataB64 取字节再自己解码成 text/base64；少了它字段会变成 undefined。
+            o.put("dataB64", Base64.encodeToString(slice, Base64.NO_WRAP));
             return o;
         } catch (Exception e) {
             throw new CmdException("READ_ERROR", e.getMessage());

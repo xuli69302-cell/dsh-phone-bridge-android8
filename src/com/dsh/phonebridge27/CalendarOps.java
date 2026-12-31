@@ -52,7 +52,13 @@ final class CalendarOps {
         } finally {
             cur.close();
         }
-        try { return new JSONObject().put("events", arr); }
+        try {
+            return new JSONObject()
+                    .put("events", arr)
+                    .put("total", arr.length())
+                    .put("truncated", false)
+                    .put("timeZone", java.util.TimeZone.getDefault().getID());
+        }
         catch (Exception e) { return new JSONObject(); }
     }
 

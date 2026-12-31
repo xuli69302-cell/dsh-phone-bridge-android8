@@ -64,6 +64,7 @@ python build.py
 ## 已知限制
 
 - 旧系统本身不支持的就不硬拗：`MediaProjection` 每次授权要重新点；部分游戏/自绘界面无障碍读不到控件树；`phone_set_text` 遇到不支持 `ACTION_SET_TEXT` 的输入框会返回 `NOT_EDITABLE`。
+- v1.0.8 起 `fs_read` 按官方插件的结果形状返回 `dataB64`/`offset`/`bytes`/`size`/`eof`/`nextOffset`，`calendar_list` 补 `timeZone`/`total`/`truncated`，修掉 `phone_fs_read` 与 `phone_calendar_list` 的 `value is not lossless JSON` 校验失败。
 - OPPO A5（ColorOS 5.2.1 / Android 8.1）上 `screenshot` 实测不出帧：授权成功、虚拟屏 `Display.STATE_ON`（`state=2`），但 `ImageReader` 6 秒内收不到画面；加了 `VIRTUAL_DISPLAY_FLAG_PUBLIC` 也一样，属于这套系统的限制，不是协议或权限问题。其余命令均正常。
 - 本端只实现了协议和命令分发，没有 PC 端守护进程；连接、心跳与重连由 `BridgeService` 前台服务维持。
 - 签名密钥是本地生成的自签证书，换机器重新 `build.py` 会生成新证书，那种情况才需要卸载旧版。
