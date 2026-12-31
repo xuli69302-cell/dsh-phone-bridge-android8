@@ -6,13 +6,15 @@
 
 ## 现成 APK
 
-仓库根目录的 `dsh-phone-bridge-android8-v1.0.0.apk` 就是编译签名好的包：
+仓库根目录与 Releases 里的 `dsh-phone-bridge-android8-v1.0.6.apk` 是当前可用的包（另有 v1.0.0～v1.0.5 留档）：
 
 - 包名：`com.dsh.phonebridge27`
-- 版本：`1.0.0`（versionCode 1）
+- 版本：`1.0.6`（versionCode 7），标题直接显示版本号
 - `minSdkVersion 27` / `targetSdkVersion 27`
 - 签名：v2 + v3（RSA 2048，SHA256withRSA）
 - 大小约 41 KB，不依赖任何第三方库
+
+升级时**同签名覆盖安装即可**，不要先卸载，否则手机里保存的长期 token 会清掉、需要重新配对。
 
 用 `python build.py` 可以自己重新构建（签名 keystore 只在本地 `build/release.jks`，不进仓库）。
 
@@ -43,7 +45,7 @@
 与 `dsh-phone-control/lib/protocol.js` 完全一致：
 
 - 帧头 19 字节：`DSHP` + version(1) + type(1) + flags(1) + seq(8, BE) + length(4, BE)；`flags=1` 为 AES-256-GCM 加密帧，nonce = 4 字节零 + 8 字节 BE seq，AAD = 该帧 19 字节帧头。
-- 握手：`HELLO`（明文）→ `CHALLENGE`（明文）→ `AUTH`（明文）→ `OK`（明文），之后全部加密帧，`outSeq` 从 1 起严格递增。
+- 握手：`HELLO`（明文）→ `CHALLENGE`（明文）→ `AUTH`（明文）→ `OK`（**加密帧，flags=1，seq=1**），之后全部加密帧，`outSeq` 从 1 起严格递增；客户端入站 `inSeq` 必须跟到 OK 的 seq，否则首条命令会被判乱序。
 - 密钥派生：P-256 ECDH shared secret ‖ PBKDF2-HMAC-SHA256(code, salt, 200000, 32) ‖ deviceKey(32B)，HKDF-SHA256(salt2 = SHA256(salt‖nonceC‖nonceS), info=`dsh-phone-v1`, 32B)；proofC / proofS = HMAC(sessionKey, transcript + `|C` / `|S`)，transcript = `dsh-phone-v1|deviceId|nonceC|nonceS|mode`。
 - token 重连时 psk = SHA256(token bytes)，`mode='token'`，不再下发新 token。
 
@@ -63,6 +65,6 @@ python build.py
 
 - 旧系统本身不支持的就不硬拗：`MediaProjection` 每次授权要重新点；部分游戏/自绘界面无障碍读不到控件树；`phone_set_text` 遇到不支持 `ACTION_SET_TEXT` 的输入框会返回 `NOT_EDITABLE`。
 - 本端只实现了协议和命令分发，没有 PC 端守护进程；连接、心跳与重连由 `BridgeService` 前台服务维持。
-- 签名密钥是本地生成的自签证书，换机器重新 `build.py` 会生成新证书，升级安装前需卸载旧版。
+- 签名密钥是本地生成的自签证书，换机器重新 `build.py` 会生成新证书，那种情况才需要卸载旧版。
 
 MIT License · 给还在用安卓 8 的机器准备的。
